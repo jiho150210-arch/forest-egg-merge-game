@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>숲속 알 키우기 & 합성 (v2)</title>
+  <style>
+    :root {
+      --bg-top: #143626;
+      --bg-bottom: #0b1d15;
+      --panel: rgba(12, 28, 21, 0.82);
+      --border: rgba(167, 243, 208, 0.22);
+      --text: #ecfdf5;
+      --muted: #a7f3d0;
+      --accent: #34d399;
+      --gold: #fbbf24;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Apple SD Gothic Neo", system-ui, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .stat-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 13px;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: rgba(52, 211, 153, 0.28);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #forest {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(110, 231, 183, 0.12), transparent 35%),
+        radial-gradient(circle at 80% 35%, rgba(251, 191, 36, 0.08), transparent 40%),
+        linear-gradient(180deg, #163d2b 0%, #0f291d 65%, #091811 100%);
+    }
+
+    .hint-bar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+      z-index: 5;
+      white-space: nowrap;
+    }
+
+    .egg {
+      position: absolute;
+      width: 68px;
+      height: 82px;
+      border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      cursor: pointer;
+      box-shadow: inset -8px -10px 16px rgba(0, 0, 0, 0.28), 0 10px 20px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+      z-index: 3;
+    }
+
+    .egg:hover { transform: scale(1.07); }
+
+    .egg.selected {
+      outline: 3px solid var(--gold);
+      box-shadow: 0 0 24px rgba(251, 191, 36, 0.75);
+      transform: scale(1.1);
+    }
+
+    .egg .lv {
+      font-weight: 800;
+      font-size: 14px;
+      color: #062015;
+      background: rgba(255, 255, 255, 0.78);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .floating-text {
+      position: absolute;
+      pointer-events: none;
+      font-weight: 800;
+      font-size: 15px;
+      color: var(--gold);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+      animation: floatUp 0.9s ease-out forwards;
+      z-index: 20;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -44px); }
+    }
+
+    #missing-toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(127, 29, 29, 0.95);
+      border: 1px solid var(--danger);
+      color: #fef2f2;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      z-index: 50;
+      display: none;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="stats">
+      <div class="stat-pill">💰 포인트: <span id="points">0</span></div>
+      <div class="stat-pill">⚡ 클릭 강화: Lv.<span id="click-lv">1</span></div>
+      <div class="stat-pill">🤖 자동 클릭: Lv.<span id="auto-lv">0</span></div>
+      <div class="stat-pill">🛡️ 실종 면제권: <span id="shield-count">0</span></div>
+      <div class="stat-pill">🥚 숲속 알: <span id="egg-count">0</span>/16</div>
+    </div>
+    <div class="controls">
+      <button id="spawn-btn">🥚 새 알 소환 (50)</button>
+      <button id="upgrade-click-btn">⚡ 클릭 강화 (100)</button>
+      <button id="upgrade-auto-btn">🤖 자동 클릭 (150)</button>
+      <button id="buy-shield-btn">🛡️ 면제권 구매 (250)</button>
+      <button id="reset-btn">초기화</button>
+    </div>
+  </header>
+
+  <main id="forest">
+    <div class="hint-bar">
+      알을 클릭해 포인트 획득 · 같은 레벨(10~15) 알 두 개를 연속 클릭하면 합성 · +5 합성 시 폭죽!
+    </div>
+  </main>
+
+  <div id="missing-toast" role="alert"></div>
+  <canvas id="fx-canvas"></canvas>
+
+  <script>
+    const STORAGE_KEY = "forest_egg_merge_v2";
+    const MAX_EGGS = 16;
+
+    const defaultState = () => ({
+      points: 200,
+      clickLevel: 1,
+      autoLevel: 0,
+      shields: 1,
+      eggs: [
+        { id: crypto.randomUUID(), level: 10, x: 24, y: 42 },
+        { id: crypto.randomUUID(), level: 10, x: 38, y: 55 },
+        { id: crypto.randomUUID(), level: 12, x: 58, y: 48 },
+        { id: crypto.randomUUID(), level: 1,  x: 72, y: 62 }
+      ]
+    });
+
+    let state = loadState();
+    let selectedEggId = null;
+    let missingTimer = null;
+
+    const forestEl = document.getElementById("forest");
+    const toastEl = document.getElementById("missing-toast");
+    const canvas = document.getElementById("fx-canvas");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        return { ...defaultState(), ...JSON.parse(raw) };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function clickUpgradeCost() { return 100 * state.clickLevel; }
+    function autoUpgradeCost() { return 150 * (state.autoLevel + 1); }
+    function shieldCost() { return 250; }
+    function spawnCost() { return 50; }
+
+    function eggColor(level) {
+      const hue = (level * 37) % 360;
+      return `hsl(${hue}, 78%, 72%)`;
+    }
+
+    function showFloatingText(x, y, text) {
+      const el = document.createElement("div");
+      el.className = "floating-text";
+      el.textContent = text;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      forestEl.appendChild(el);
+      setTimeout(() => el.remove(), 900);
+    }
+
+    // 실종 알림창: 표시 후 정확히 2초 뒤 사라짐
+    function showMissingAlert(message) {
+      if (missingTimer) {
+        clearTimeout(missingTimer);
+        missingTimer = null;
+      }
+      toastEl.textContent = message;
+      toastEl.style.display = "block";
+      missingTimer = setTimeout(() => {
+        toastEl.style.display = "none";
+        missingTimer = null;
+      }, 2000);
+    }
+
+    function triggerFireworks(originX, originY) {
+      const colors = ["#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#f87171"];
+      for (let burst = 0; burst < 3; burst++) {
+        const cx = originX + (burst - 1) * 90;
+        const cy = originY - burst * 28;
+        for (let i = 0; i < 36; i++) {
+          const angle = (Math.PI * 2 * i) / 36;
+          const speed = 2 + Math.random() * 5.5;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            alpha: 1,
+            color: colors[(i + burst) % colors.length]
+          });
+        }
+      }
+    }
+
+    function tickParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles = particles.filter(p => p.alpha > 0.02);
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.09;
+        p.alpha *= 0.96;
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(tickParticles);
+    }
+    requestAnimationFrame(tickParticles);
+
+    function canMerge(egg) {
+      return egg.level >= 10 && egg.level <= 15;
+    }
+
+    function handleEggClick(eggId, clientX, clientY) {
+      const rect = forestEl.getBoundingClientRect();
+      const localX = clientX - rect.left;
+      const localY = clientY - rect.top;
+
+      const idx = state.eggs.findIndex(e => e.id === eggId);
+      if (idx === -1) return;
+      const egg = state.eggs[idx];
+
+      const gain = egg.level * state.clickLevel;
+      state.points += gain;
+      showFloatingText(localX, localY, `+${gain}P`);
+
+      if (selectedEggId && selectedEggId !== egg.id) {
+        const prevIdx = state.eggs.findIndex(e => e.id === selectedEggId);
+        if (prevIdx !== -1) {
+          const prevEgg = state.eggs[prevIdx];
+          if (prevEgg.level === egg.level && canMerge(egg) && canMerge(prevEgg)) {
+            const roll = Math.random();
+            const bonus = roll < 0.25 ? 5 : 1;
+            const mergedLevel = egg.level + bonus;
+
+            const removeIds = new Set([prevEgg.id, egg.id]);
+            state.eggs = state.eggs.filter(e => !removeIds.has(e.id));
+            state.eggs.push({
+              id: crypto.randomUUID(),
+              level: mergedLevel,
+              x: egg.x,
+              y: egg.y
+            });
+            selectedEggId = null;
+
+            showFloatingText(localX, localY - 26, `합성! Lv.${mergedLevel} (+${bonus})`);
+            if (bonus === 5) {
+              triggerFireworks(clientX, clientY);
+            }
+            saveState();
+            render();
+            return;
+          }
+        }
+      }
+
+      selectedEggId = canMerge(egg) ? egg.id : null;
+      saveState();
+      render();
+    }
+
+    function render() {
+      document.getElementById("points").textContent = state.points.toLocaleString();
+      document.getElementById("click-lv").textContent = state.clickLevel;
+      document.getElementById("auto-lv").textContent = state.autoLevel;
+      document.getElementById("shield-count").textContent = state.shields;
+      document.getElementById("egg-count").textContent = state.eggs.length;
+
+      document.getElementById("spawn-btn").textContent = `🥚 새 알 소환 (${spawnCost()})`;
+      document.getElementById("upgrade-click-btn").textContent = `⚡ 클릭 강화 (${clickUpgradeCost()})`;
+      document.getElementById("upgrade-auto-btn").textContent = `🤖 자동 클릭 (${autoUpgradeCost()})`;
+      document.getElementById("buy-shield-btn").textContent = `🛡️ 면제권 구매 (${shieldCost()})`;
+
+      document.getElementById("spawn-btn").disabled = state.points < spawnCost() || state.eggs.length >= MAX_EGGS;
+      document.getElementById("upgrade-click-btn").disabled = state.points < clickUpgradeCost();
+      document.getElementById("upgrade-auto-btn").disabled = state.points < autoUpgradeCost();
+      document.getElementById("buy-shield-btn").disabled = state.points < shieldCost();
+
+      forestEl.querySelectorAll(".egg").forEach(el => el.remove());
+
+      for (const egg of state.eggs) {
+        const el = document.createElement("div");
+        el.className = "egg" + (egg.id === selectedEggId ? " selected" : "");
+        el.style.left = `calc(${egg.x}% - 34px)`;
+        el.style.top = `calc(${egg.y}% - 41px)`;
+        el.style.background = `radial-gradient(circle at 30% 25%, #ffffffaa, ${eggColor(egg.level)})`;
+        el.innerHTML = `<span class="lv">Lv.${egg.level}</span>`;
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          handleEggClick(egg.id, e.clientX, e.clientY);
+        });
+        forestEl.appendChild(el);
+      }
+    }
+
+    document.getElementById("spawn-btn").addEventListener("click", () => {
+      if (state.points < spawnCost() || state.eggs.length >= MAX_EGGS) return;
+      state.points -= spawnCost();
+      const baseLevel = Math.random() < 0.45 ? 10 + Math.floor(Math.random() * 4) : 1;
+      state.eggs.push({
+        id: crypto.randomUUID(),
+        level: baseLevel,
+        x: 12 + Math.random() * 76,
+        y: 22 + Math.random() * 60
+      });
+      saveState();
+      render();
+    });
+
+    document.getElementById("upgrade-click-btn").addEventListener("click", () => {
+      const cost = clickUpgradeCost();
+      if (state.points < cost) return;
+      state.points -= cost;
+      state.clickLevel += 1;
+      saveState();
+      render();
+    });
+
+    document.getElementById("upgrade-auto-btn").addEventListener("click", () => {
+      const cost = autoUpgradeCost();
+      if (state.points < cost) return;
+      state.points -= cost;
+      state.autoLevel += 1;
+      saveState();
+      render();
+    });
+
+    document.getElementById("buy-shield-btn").addEventListener("click", () => {
+      const cost = shieldCost();
+      if (state.points < cost) return;
+      state.points -= cost;
+      state.shields += 1;
+      saveState();
+      render();
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      state = defaultState();
+      selectedEggId = null;
+      saveState();
+      render();
+    });
+
+    setInterval(() => {
+      if (state.autoLevel <= 0 || state.eggs.length === 0) return;
+      const gain = state.autoLevel * state.eggs.length;
+      state.points += gain;
+      saveState();
+      render();
+    }, 1500);
+
+    setInterval(() => {
+      if (state.eggs.length <= 1) return;
+      if (Math.random() > 0.14) return;
+
+      if (state.shields > 0) {
+        state.shields -= 1;
+        showMissingAlert("🛡️ 실종 면제권이 발동해 알 실종을 막았습니다! (2초 후 닫힘)");
+        saveState();
+        render();
+        return;
+      }
+
+      const victimIndex = Math.floor(Math.random() * state.eggs.length);
+      const [victim] = state.eggs.splice(victimIndex, 1);
+      if (selectedEggId === victim.id) selectedEggId = null;
+      showMissingAlert(`💨 Lv.${victim.level} 알이 숲속에서 실종되었습니다!`);
+      saveState();
+      render();
+    }, 12000);
+
+    render();
+  </script>
+</body>
+</html>
